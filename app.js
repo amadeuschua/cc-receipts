@@ -1,14 +1,15 @@
 /* Counter Culture Receipts - the screens. Storage and sync are in core.js. */
 (function () {
   'use strict';
-  const APP_VERSION = '1.0';
+  const APP_VERSION = '1.1';
+  const LEGACY_CATS = { 'Registration and licences (not claimable at start-up)': 'Registration and licences' };
+  const normCat = function (c) { return LEGACY_CATS[c] || c; };
   const DEFAULT_LISTS = {
     categories: ['Ingredients', 'Packaging (jars, lids, labels, boxes)', 'Lab testing', 'Delivery and postage', 'Platform and payment fees', 'Advertising',
-      'Phone line', 'Software and subscriptions', 'Transport (public)', 'Registration and licences (not claimable at start-up)', 'Repairs', 'Other'],
+      'Phone line', 'Software and subscriptions', 'Transport (public)', 'Registration and licences', 'Repairs', 'Other'],
     paidFrom: ['Business account', 'Personal card', 'Cash'],
   };
-  const PCTS = [100, 75, 50, 25];
-  const $ = function (s, el) { return (el || document).querySelector(s); };
+    const $ = function (s, el) { return (el || document).querySelector(s); };
   const $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -20,7 +21,7 @@
     S.entries = (await CC.getAll('entries')).filter(function (e) { return !e.deleted; });
     S.cfg = (await CC.getConfig()) || null;
     const l = await CC.getMeta('lists');
-    S.lists = l && l.categories && l.categories.length ? { categories: l.categories, paidFrom: (l.paidFrom && l.paidFrom.length ? l.paidFrom : DEFAULT_LISTS.paidFrom) } : DEFAULT_LISTS;
+    S.lists = l && l.categories && l.categories.length ? { categories: l.categories.map(normCat), paidFrom: (l.paidFrom && l.paidFrom.length ? l.paidFrom : DEFAULT_LISTS.paidFrom) } : DEFAULT_LISTS;
     S.lastError = (await CC.getMeta('lastError')) || '';
     S.lastSync = (await CC.getMeta('lastSync')) || 0;
   }
@@ -142,20 +143,19 @@
 
   /* ---------- Add / Edit form ---------- */
   function blankDraft() {
-    return { date: CC.dateStr(), amount: '', supplier: '', what: '', category: '', paidFrom: S.lastPaidFrom || '', pct: S.lastPct || 100, preStart: '', notes: '', noReceipt: false };
+    return { date: CC.dateStr(), amount: '', supplier: '', what: '', category: '', paidFrom: S.lastPaidFrom || '', notes: '', noReceipt: false };
   }
   async function renderForm() {
     const editing = S.editId ? S.entries.find(function (e) { return e.id === S.editId; }) : null;
     if (S.editId && !editing) { S.editId = null; }
     let v;
     if (editing) {
-      v = { date: editing.date, amount: CC.money(editing.amount), supplier: editing.supplier, what: editing.what || '', category: editing.category, paidFrom: editing.paidFrom,
-        pct: Math.round((editing.pct || 1) * 10000) / 100, preStart: editing.preStart, notes: editing.notes || '', noReceipt: !!editing.noReceipt && !(editing.files || []).length && !(editing.photoIds || []).length };
+      v = { date: editing.date, amount: CC.money(editing.amount), supplier: editing.supplier, what: editing.what || '', category: normCat(editing.category), paidFrom: editing.paidFrom,
+        notes: editing.notes || '', noReceipt: !!editing.noReceipt && !(editing.files || []).length && !(editing.photoIds || []).length };
     } else v = S.draft || blankDraft();
 
     const cats = S.lists.categories.slice(); if (v.category && cats.indexOf(v.category) < 0) cats.push(v.category);
     const pays = S.lists.paidFrom.slice(); if (v.paidFrom && pays.indexOf(v.paidFrom) < 0) pays.push(v.paidFrom);
-    const pcts = PCTS.slice(); if (v.pct && pcts.indexOf(Number(v.pct)) < 0) pcts.push(Number(v.pct));
     const chips = recentSuppliers();
     const filed = editing ? (editing.files || []) : [];
 
@@ -171,8 +171,6 @@
       '<div id="g-paid"><div class="lbl">Paid from</div>' + seg('paidFrom', pays.map(function (p) { return { v: p, l: p }; }), v.paidFrom) + '<div class="err" id="e-paid">Choose how you paid.</div></div>' +
       '<label class="f" for="f-date">Date paid</label><input type="date" id="f-date" value="' + esc(v.date) + '">' +
       '<div class="chips"><button type="button" class="chip" data-date="today">Today</button><button type="button" class="chip" data-date="yesterday">Yesterday</button></div>' +
-      '<div id="g-pre"><div class="lbl">Pre-start? <small>Yes = paid before my first sale</small></div>' + seg('preStart', [{ v: 'Yes', l: 'Yes' }, { v: 'No', l: 'No' }], v.preStart) + '<div class="err" id="e-pre">Choose Yes or No.</div></div>' +
-      '<div><div class="lbl">Business share</div>' + seg('pct', pcts.map(function (p) { return { v: p, l: p + '%' }; }), v.pct) + '</div>' +
       '<div id="g-receipt"><div class="lbl">Receipt</div>' +
       (filed.length ? '<div class="filed" id="filed" data-n="' + filed.length + '">Already filed: ' + filed.map(function (f) { return '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>'; }).join(', ') + '</div>' : '<span id="filed" data-n="0"></span>') +
       '<div class="photos" id="photos"></div>' +
@@ -204,7 +202,7 @@
   function readForm() {
     const pick = function (n) { const c = $('input[name="' + n + '"]:checked'); return c ? c.value : ''; };
     return { date: $('#f-date').value, amount: $('#f-amount').value, supplier: $('#f-supplier').value.trim(), what: $('#f-what').value.trim(),
-      category: $('#f-category').value, paidFrom: pick('paidFrom'), pct: pick('pct'), preStart: pick('preStart'), notes: $('#f-notes').value.trim(), noReceipt: $('#f-noreceipt').checked };
+      category: $('#f-category').value, paidFrom: pick('paidFrom'), notes: $('#f-notes').value.trim(), noReceipt: $('#f-noreceipt').checked };
   }
   function keepDraft() { if (!S.editId && $('#form')) { S.draft = readForm(); S.draft._photos = S.photos; } }
 
@@ -212,9 +210,8 @@
     $('#f-supplier').value = name;
     const last = lastFor(name);
     if (last && !$('#f-category').value) {
-      $('#f-category').value = last.category || '';
+      $('#f-category').value = normCat(last.category || '');
       const r = $('input[name="paidFrom"][value="' + CSS.escape(last.paidFrom || '') + '"]'); if (r) r.checked = true;
-      const p = $('input[name="pct"][value="' + Math.round((last.pct || 1) * 100) + '"]'); if (p) p.checked = true;
       if (last.what && !$('#f-what').value) $('#f-what').value = last.what;
     }
     keepDraft();
@@ -250,7 +247,7 @@
     const out = []; const mark = function (id, bad, input) { const e = $('#' + id); if (e) e.style.display = bad ? 'block' : 'none'; const g = e && e.parentElement; if (g && g.id && g.id.indexOf('g-') === 0) g.classList.toggle('has-err', bad); if (input) { const i = $('#' + input); if (i) i.classList.toggle('invalid', bad); } if (bad) out.push(id); };
     const amt = parseAmount(v.amount);
     mark('e-amount', !(amt > 0), 'f-amount'); mark('e-supplier', !v.supplier, 'f-supplier'); mark('e-category', !v.category, 'f-category');
-    mark('e-paid', !v.paidFrom); mark('e-pre', !v.preStart);
+    mark('e-paid', !v.paidFrom);
     const hasFiled = $('#filed') && $('#filed').dataset.n !== '0';
     mark('e-receipt', !(S.photos.length || v.noReceipt || hasFiled));
     return { ok: !out.length, first: out[0], amount: amt };
@@ -270,14 +267,14 @@
     const photosNew = S.photos.filter(function (p) { return p.isNew; });
     const e = Object.assign(base, {
       date: v.date || CC.dateStr(), supplier: v.supplier, what: v.what, amount: chk.amount, category: v.category, paidFrom: v.paidFrom,
-      pct: (Number(v.pct) || 100) / 100, preStart: v.preStart, notes: v.notes,
+      notes: v.notes,
       photoIds: S.photos.map(function (p) { return p.pid; }),
       noReceipt: !S.photos.length && !(base.files || []).length,
       status: 'pending', error: '', deleted: false, rev: (base.rev || 0) + 1, updated: now,
     });
     await CC.saveEntry(e, photosNew, S.removedPids);
-    S.lastPaidFrom = v.paidFrom; S.lastPct = Number(v.pct) || 100;
-    try { await CC.setMeta('defaults', { paidFrom: S.lastPaidFrom, pct: S.lastPct }); } catch (x) {}
+    S.lastPaidFrom = v.paidFrom;
+    try { await CC.setMeta('defaults', { paidFrom: S.lastPaidFrom }); } catch (x) {}
     revokeAll(); S.photos = []; S.removedPids = []; S.draft = null;
     const wasEdit = !!editing; S.editId = null;
     await refresh(); CC.requestSync();
@@ -307,8 +304,8 @@
   }
   function renderList() {
     const sorted = S.entries.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.created - a.created; });
-    const mk = CC.dateStr().slice(0, 7); let tot = 0, n = 0, claim = 0;
-    sorted.forEach(function (e) { if ((e.date || '').slice(0, 7) === mk) { tot += e.amount; claim += e.amount * (e.pct || 1); n++; } });
+    const mk = CC.dateStr().slice(0, 7); let tot = 0, n = 0;
+    sorted.forEach(function (e) { if ((e.date || '').slice(0, 7) === mk) { tot += e.amount; n++; } });
     const shown = sorted.filter(matches);
     const flt = [['all', 'All'], ['pending', 'Waiting (' + pendingCount() + ')'], ['noreceipt', 'No receipt'], ['problem', 'Problems (' + problemCount() + ')']];
     const hadFocus = document.activeElement && document.activeElement.id === 'q';
@@ -318,7 +315,7 @@
       '<div class="filters">' + flt.map(function (f) { return '<button type="button" class="chip' + (S.filter === f[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
       (shown.length ? shown.slice(0, S.limit).map(function (e) {
         return '<button type="button" class="card" data-id="' + esc(e.id) + '"><div class="r1"><span class="sup">' + esc(e.supplier) + '</span><span class="amt">S$' + CC.money(e.amount) + '</span></div>' +
-          '<div class="r2">' + esc(fmtDate(e.date)) + ' · ' + esc(e.category) + (e.what ? ' · ' + esc(e.what) : '') + '</div><div class="tags">' + statusTags(e) + '</div></button>';
+          '<div class="r2">' + esc(fmtDate(e.date)) + ' · ' + esc(normCat(e.category)) + (e.what ? ' · ' + esc(e.what) : '') + '</div><div class="tags">' + statusTags(e) + '</div></button>';
       }).join('') + (shown.length > S.limit ? '<button class="btn ghost small" type="button" id="more">Show more</button>' : '') : '<div class="empty">' + (S.entries.length ? 'Nothing matches.' : 'No entries yet. Tap Add to log your first receipt.') + '</div>');
     const q = $('#q');
     q.addEventListener('input', function () { S.q = this.value; S.limit = 60; const pos = this.selectionStart; renderList(); const q2 = $('#q'); q2.focus(); try { q2.setSelectionRange(pos, pos); } catch (e) {} });
@@ -344,7 +341,7 @@
       '<h2>This device</h2>' +
       (S.installEvt ? '<button class="btn small" type="button" id="s-install">Install app on this device</button>' : '<p class="note">To install on Android: Chrome menu (⋮) → Add to Home screen → Install.</p>') +
       '<button class="btn ghost small" type="button" id="s-csv">Download entries as CSV</button>' +
-      '<p class="note">The CSV has the same 10 columns as the Expenses tab. Use it as a backup.</p>' +
+      '<p class="note">The CSV has the Expenses columns except Pre-start (the Sheet works it out from the date) and Business %. Use it as a backup.</p>' +
       '<p class="note">Version ' + APP_VERSION + ' · ' + S.entries.length + ' entries on this device</p>';
     $('#s-save').addEventListener('click', saveSettings);
     $('#s-sync').addEventListener('click', function () { doSync(true); });
@@ -376,9 +373,9 @@
   }
   function downloadCsv() {
     const q = function (s) { s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const rows = [['Date paid', 'Supplier', 'What it was', 'Category', 'Amount (S$)', 'Paid from', 'Receipt file name or link', 'Business %', 'Pre-start (Yes/No)', 'Notes']];
+    const rows = [['Date paid', 'Supplier', 'What it was', 'Category', 'Amount (S$)', 'Paid from', 'Receipt file name or link', 'Notes']];
     S.entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (e) {
-      rows.push([e.date, e.supplier, e.what, e.category, CC.money(e.amount), e.paidFrom, (e.files || []).map(function (f) { return f.name; }).join(', '), e.pct, e.preStart, e.notes]);
+      rows.push([e.date, e.supplier, e.what, e.category, CC.money(e.amount), e.paidFrom, (e.files || []).map(function (f) { return f.name; }).join(', '), e.notes]);
     });
     const blob = new Blob(['﻿' + rows.map(function (r) { return r.map(q).join(','); }).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'receipts-' + CC.dateStr() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
@@ -401,7 +398,7 @@
     if (m) {
       try { const o = JSON.parse(unb64url(m[1])); if (o.u && o.t) { await CC.setMeta('config', { url: o.u, token: o.t }); history.replaceState(null, '', location.pathname + location.search); setTimeout(function () { toast('Connected to your Sheet ✓'); }, 400); } } catch (e) {}
     }
-    const d = await CC.getMeta('defaults'); if (d) { S.lastPaidFrom = d.paidFrom; S.lastPct = d.pct; }
+    const d = await CC.getMeta('defaults'); if (d) { S.lastPaidFrom = d.paidFrom; }
     await reload(); paintChrome();
     $('#tabs').addEventListener('click', function (e) { const b = e.target.closest('button'); if (b) { S.editId = null; go(b.dataset.view); } });
     $('#syncBadge').addEventListener('click', function () { if (!S.cfg || !S.cfg.url) go('settings'); else doSync(true); });

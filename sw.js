@@ -1,6 +1,6 @@
 /* Counter Culture Receipts - service worker: offline app shell + background sync. */
 importScripts('core.js');
-const CACHE = 'cc-shell-v1';
+const CACHE = 'cc-shell-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

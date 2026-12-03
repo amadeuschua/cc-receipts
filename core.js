@@ -102,7 +102,7 @@
 
   function toWire(e) {
     return { id: e.id, date: e.date, supplier: e.supplier, what: e.what, amount: e.amount, category: e.category,
-             paidFrom: e.paidFrom, pct: e.pct, preStart: e.preStart, notes: e.notes };
+             paidFrom: e.paidFrom, notes: e.notes };
   }
 
   /* ---------- sync ---------- */
@@ -192,7 +192,7 @@
       if (cur && (cur.status === 'pending' || cur.status === 'error')) return;   // the app's unsent change wins
       const e = cur || { id: s.id, created: Date.now(), rev: 1, photoIds: [] };
       Object.assign(e, { date: s.date, supplier: s.supplier, what: s.what, amount: s.amount, category: s.category,
-        paidFrom: s.paidFrom, pct: s.pct, preStart: s.preStart, notes: s.notes, files: s.files || [],
+        paidFrom: s.paidFrom, notes: s.notes, files: s.files || [],
         noReceipt: s.receiptStatus === 'No receipt', sheetRow: s.row, status: 'synced', error: '' });
       writes.push(e);
     });

@@ -87,3 +87,4 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--red); outli
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 9; background: var(--char); color: #fff; padding: 14px 16px; border-radius: 12px; font-weight: 600; opacity: 0; transform: translateY(10px); transition: .2s; pointer-events: none; text-align: center; }
 .toast.show { opacity: 1; transform: none; }
 @media (min-width: 700px) { body { font-size: 17px; } }
+[hidden] { display: none !important; }
